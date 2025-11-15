@@ -4,7 +4,10 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useAuth } from "@/hooks/useAuth";
+import {
+  initiateEmailSignIn,
+  initiateEmailSignUp,
+} from "@/firebase/non-blocking-login";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -26,6 +29,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import GoogleIcon from "@/components/icons/GoogleIcon";
 import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck } from "lucide-react";
+import { useAuth } from "@/firebase";
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+} from "firebase/auth";
 
 const authSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
@@ -37,7 +45,7 @@ const authSchema = z.object({
 type AuthFormValues = z.infer<typeof authSchema>;
 
 export default function AuthForm() {
-  const { signInWithGoogle, loginWithEmail, signupWithEmail } = useAuth();
+  const auth = useAuth();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -56,11 +64,11 @@ export default function AuthForm() {
     setIsSubmitting(true);
     try {
       if (action === "login") {
-        await loginWithEmail(data.email, data.password);
+        initiateEmailSignIn(auth, data.email, data.password);
       } else {
-        await signupWithEmail(data.email, data.password);
+        initiateEmailSignUp(auth, data.email, data.password);
       }
-      // No need to show toast on success, as the page will redirect
+      // Non-blocking, UI will update via onAuthStateChanged
     } catch (error: any) {
       console.error(error);
       toast({
@@ -69,7 +77,26 @@ export default function AuthForm() {
         description: error.message || "An unexpected error occurred.",
       });
     } finally {
-      setIsSubmitting(false);
+      // With non-blocking calls, we might not want to set submitting to false
+      // immediately, but for this simple form, it's okay.
+      // A more complex UI might show a persistent "Signing in..." state
+      // until the user object is available.
+      // setIsSubmitting(false);
+    }
+  };
+
+  const signInWithGoogle = async () => {
+    const provider = new GoogleAuthProvider();
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (error) {
+      console.error("Error signing in with Google", error);
+      toast({
+        variant: "destructive",
+        title: "Google Sign-In Failed",
+        description:
+          (error as Error).message || "An unexpected error occurred.",
+      });
     }
   };
 
@@ -77,13 +104,13 @@ export default function AuthForm() {
     <div className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center justify-center text-center mb-6">
-            <ShieldCheck className="h-12 w-12 text-primary"/>
-            <h1 className="text-4xl font-headline font-bold text-primary mt-4">
-              Ethical Hacking Hub
-            </h1>
-            <p className="text-muted-foreground mt-2">
-              Your 30-day journey to mastery starts here.
-            </p>
+          <ShieldCheck className="h-12 w-12 text-primary" />
+          <h1 className="text-4xl font-headline font-bold text-primary mt-4">
+            Ethical Hacking Hub
+          </h1>
+          <p className="text-muted-foreground mt-2">
+            Your 30-day journey to mastery starts here.
+          </p>
         </div>
         <Tabs defaultValue="signin" className="w-full">
           <TabsList className="grid w-full grid-cols-2">
@@ -135,8 +162,12 @@ export default function AuthForm() {
                         </FormItem>
                       )}
                     />
-                    <Button type="submit" className="w-full" disabled={isSubmitting}>
-                      {isSubmitting ? 'Signing In...' : 'Sign In'}
+                    <Button
+                      type="submit"
+                      className="w-full"
+                      disabled={isSubmitting}
+                    >
+                      {isSubmitting ? "Signing In..." : "Sign In"}
                     </Button>
                   </form>
                 </Form>
@@ -188,8 +219,12 @@ export default function AuthForm() {
                         </FormItem>
                       )}
                     />
-                    <Button type="submit" className="w-full" disabled={isSubmitting}>
-                       {isSubmitting ? 'Creating Account...' : 'Sign Up'}
+                    <Button
+                      type="submit"
+                      className="w-full"
+                      disabled={isSubmitting}
+                    >
+                      {isSubmitting ? "Creating Account..." : "Sign Up"}
                     </Button>
                   </form>
                 </Form>

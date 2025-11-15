@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { User } from "firebase/auth";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Header from "./Header";
@@ -11,6 +11,7 @@ import ProgressView from "./ProgressView";
 import { TOTAL_DAYS, TOTAL_CHAPTERS } from "@/lib/schedule-data";
 import { Skeleton } from "../ui/skeleton";
 import { useFirestore } from "@/firebase";
+import { setDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 
 interface DashboardProps {
   user: User;
@@ -36,8 +37,13 @@ export default function Dashboard({ user }: DashboardProps) {
         if (docSnap.exists()) {
           setStudyProgress(docSnap.data().progress || {});
         } else {
-          // If no document exists, it's a new user.
-          // We don't need to create one until they make a change.
+          // If no document exists, create it for the new user.
+          const initialProgress = {
+            userId: user.uid,
+            progress: {},
+            lastUpdated: serverTimestamp(),
+          };
+          setDoc(docRef, initialProgress);
           setStudyProgress({});
         }
         setLoadingProgress(false);
@@ -52,45 +58,47 @@ export default function Dashboard({ user }: DashboardProps) {
   }, [user, db]);
 
   const handleToggleComplete = useCallback(
-    async (slotId: string) => {
-      if (!db) return;
+    (slotId: string) => {
+      if (!db || !user) return;
       const newProgress = { ...studyProgress, [slotId]: !studyProgress[slotId] };
       // Optimistically update UI
       setStudyProgress(newProgress);
-      
+
       const docRef = doc(db, "userProgress", user.uid);
-      try {
-        await setDoc(docRef, { progress: newProgress }, { merge: true });
-      } catch (error) {
-        console.error("Error updating progress:", error);
-        // Revert optimistic update on error
-        setStudyProgress(studyProgress);
-      }
+      
+      setDocumentNonBlocking(docRef, { 
+        progress: newProgress,
+        lastUpdated: serverTimestamp() 
+      }, { merge: true });
+
     },
-    [studyProgress, user.uid, db]
+    [studyProgress, user, db]
   );
-  
+
   if (loadingProgress) {
     return (
       <>
         <Header user={user} />
         <div className="container mx-auto px-4 py-8">
-            <Skeleton className="h-10 w-64 mx-auto mb-8" />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {Array.from({ length: 8 }).map((_, i) => (
-                    <div key={i} className="p-4 rounded-xl bg-white/50 border border-gray-200/50 space-y-3">
-                        <Skeleton className="h-6 w-1/2" />
-                        <Skeleton className="h-4 w-3/4" />
-                        <div className="space-y-2">
-                           <Skeleton className="h-16 w-full" />
-                           <Skeleton className="h-16 w-full" />
-                        </div>
-                    </div>
-                ))}
-            </div>
+          <Skeleton className="h-10 w-64 mx-auto mb-8" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="p-4 rounded-xl bg-white/50 border border-gray-200/50 space-y-3"
+              >
+                <Skeleton className="h-6 w-1/2" />
+                <Skeleton className="h-4 w-3/4" />
+                <div className="space-y-2">
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-16 w-full" />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </>
-    )
+    );
   }
 
   return (
@@ -102,17 +110,22 @@ export default function Dashboard({ user }: DashboardProps) {
             30-Day Ethical Hacking Study Plan
           </h1>
           <p className="text-xl text-foreground/80">
-            {TOTAL_CHAPTERS} Chapters mapped into 4 dedicated 3-hour slots per day.
+            {TOTAL_CHAPTERS} Chapters mapped into 4 dedicated 3-hour slots per
+            day.
           </p>
         </header>
 
         <div className="flex justify-center mb-8">
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-auto">
-                <TabsList>
-                    <TabsTrigger value="schedule">Full Schedule</TabsTrigger>
-                    <TabsTrigger value="progress">Progress Tracker</TabsTrigger>
-                </TabsList>
-            </Tabs>
+          <Tabs
+            value={activeTab}
+            onValueChange={setActiveTab}
+            className="w-auto"
+          >
+            <TabsList>
+              <TabsTrigger value="schedule">Full Schedule</TabsTrigger>
+              <TabsTrigger value="progress">Progress Tracker</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
 
         {activeTab === "schedule" ? (
@@ -124,9 +137,10 @@ export default function Dashboard({ user }: DashboardProps) {
         ) : (
           <ProgressView studyProgress={studyProgress} />
         )}
-        
+
         <div className="mt-8 text-center text-muted-foreground font-medium text-sm">
-            *Note: Your progress is saved to your account and will sync across devices.*
+          *Note: Your progress is saved to your account and will sync across
+          devices.*
         </div>
       </div>
     </>

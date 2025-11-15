@@ -1,15 +1,14 @@
 "use client";
 
-import { useAuth } from "@/hooks/useAuth";
+import { useUser } from "@/firebase";
 import AuthForm from "@/components/auth/AuthForm";
 import Dashboard from "@/components/dashboard/Dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AuthProvider } from "@/context/AuthContext";
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { user, isUserLoading } = useUser();
 
-  if (loading) {
+  if (isUserLoading) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-background p-4">
         <div className="w-full max-w-md space-y-6">
@@ -30,9 +29,7 @@ function AppContent() {
 export default function Home() {
   return (
     <main className="min-h-screen bg-background">
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
+      <AppContent />
     </main>
   );
 }
