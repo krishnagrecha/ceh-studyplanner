@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { User } from "firebase/auth";
-import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, onSnapshot, setDoc, serverTimestamp, DocumentReference, DocumentData } from "firebase/firestore";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Header from "./Header";
@@ -10,8 +10,7 @@ import ScheduleView from "./ScheduleView";
 import ProgressView from "./ProgressView";
 import { TOTAL_DAYS, TOTAL_CHAPTERS } from "@/lib/schedule-data";
 import { Skeleton } from "../ui/skeleton";
-import { useFirestore } from "@/firebase";
-import { setDocumentNonBlocking } from "@/firebase/non-blocking-updates";
+import { useFirestore, errorEmitter, FirestorePermissionError, setDocumentNonBlocking } from "@/firebase";
 
 interface DashboardProps {
   user: User;
@@ -20,6 +19,26 @@ interface DashboardProps {
 export type StudyProgress = {
   [key: string]: boolean;
 };
+
+// This function creates the initial progress document without blocking.
+// It includes error handling to emit a contextual permission error on failure.
+function createInitialProgressDocument(docRef: DocumentReference<DocumentData>, userId: string) {
+  const initialProgress = {
+    userId: userId,
+    progress: {},
+    lastUpdated: serverTimestamp(),
+  };
+  
+  // Use a non-blocking setDoc call with proper error handling.
+  setDoc(docRef, initialProgress).catch((error) => {
+    const permissionError = new FirestorePermissionError({
+      path: docRef.path,
+      operation: 'create',
+      requestResourceData: initialProgress,
+    });
+    errorEmitter.emit('permission-error', permissionError);
+  });
+}
 
 export default function Dashboard({ user }: DashboardProps) {
   const [activeTab, setActiveTab] = useState("schedule");
@@ -37,19 +56,21 @@ export default function Dashboard({ user }: DashboardProps) {
         if (docSnap.exists()) {
           setStudyProgress(docSnap.data().progress || {});
         } else {
-          // If no document exists, create it for the new user.
-          const initialProgress = {
-            userId: user.uid,
-            progress: {},
-            lastUpdated: serverTimestamp(),
-          };
-          setDoc(docRef, initialProgress);
+          // If no document exists, create it for the new user non-blockingly.
+          createInitialProgressDocument(docRef, user.uid);
           setStudyProgress({});
         }
         setLoadingProgress(false);
       },
       (error) => {
-        console.error("Error fetching progress:", error);
+        // Create and emit a contextual permission error for the listener.
+        const permissionError = new FirestorePermissionError({
+          path: docRef.path,
+          operation: 'get',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        
+        // We don't log to console; the FirebaseErrorListener will throw the error.
         setLoadingProgress(false);
       }
     );
