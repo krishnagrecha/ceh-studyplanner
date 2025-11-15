@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "StudyProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StudyProgress",
+      "type": "object",
+      "description": "Represents a user's study progress, storing completion status for each study slot.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the study progress entry.  This will likely mirror the Firebase user ID."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the User. (Relationship: User 1:1 StudyProgress) The Firebase user ID associated with this study progress."
+        },
+        "progress": {
+          "type": "string",
+          "description": "A JSON string representing the study progress object.  Keys are slot IDs (e.g., 'Day_1_Slot_0'), and values are booleans indicating completion status.",
+          "format": "json-string"
+        },
+        "lastUpdated": {
+          "type": "string",
+          "description": "Timestamp indicating the last time the study progress was updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "progress"
+      ]
+    },
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the Ethical Hacking Hub application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user, corresponding to the Firebase User ID."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's email address.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name (optional)."
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL of the user's profile picture (optional).",
+          "format": "uri"
+        },
+        "creationTime": {
+          "type": "string",
+          "description": "Timestamp indicating when the user account was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "email"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profile information.  Only the authenticated user can read/write their own document.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase User ID, used as the document ID."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/userProgress/{userId}",
+        "definition": {
+          "entityName": "StudyProgress",
+          "schema": {
+            "$ref": "#/backend/entities/StudyProgress"
+          },
+          "description": "Stores study progress for each user, keyed by the Firebase User ID. Only the authenticated user can read/write their own document. This structure provides Authorization Independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase User ID, used as the document ID."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to manage user study progress data in a secure, scalable, and easily maintainable manner. It leverages path-based ownership for private user data and avoids hierarchical authorization dependencies, ensuring atomic operations and simplified security rules. The design is built around the principle of Authorization Independence, achieved through a straightforward structure where each user's progress is stored in a dedicated document with the user's ID as the document ID.\n\n*   `/users/{userId}`: This collection stores user profile data. Security rules should enforce that only the user can read/write their own profile.\n*   `/userProgress/{userId}`: This collection stores the study progress data for each user.  The `userId` in the document ID matches the authenticated user's UID, ensuring only the user can access their own data. This achieves Authorization Independence without needing to duplicate data or use `get()` calls in the security rules. Because the user progress is stored as a document keyed by the `userId`, there is no need to denormalize or duplicate the `userId` within the progress data itself.\n\nThis structure readily supports the required QAPs:\n\n*   **QAPs (Rules are not Filters):** Secure `list` operations are enabled because we use path-based ownership, where the collection `/userProgress` contains documents accessible only to their respective owner (the authenticated user with the same ID as the document ID). This means listing this collection is generally restricted and not a common operation. Instead, users retrieve their own progress document directly by ID.\n\nBy adhering to these principles and strategies, the Firestore structure ensures a secure, scalable, and easily debuggable system for managing user data and study progress within the Ethical Hacking Hub application."
+  }
+}
