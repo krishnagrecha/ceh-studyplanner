@@ -48,8 +48,12 @@ service cloud.firestore {
       // Allow create if the user is signed in and the userId matches the authenticated user's UID
       allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == request.auth.uid;
 
-      // Allow get, update, and delete if the user is signed in and the userId matches the authenticated user's UID and resource exists
-      allow get, update, delete: if isSignedIn() && isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      // Allow read (get) if the user is the owner, regardless of whether the doc exists.
+      // This is necessary for the initial check on the client.
+      allow get: if isSignedIn() && isOwner(userId);
+
+      // Allow update and delete only if the document already exists and the user is the owner.
+      allow update, delete: if isSignedIn() && isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
 
       // List operation is denied for security.
       allow list: if false;
