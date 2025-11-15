@@ -1,10 +1,10 @@
 "use client";
 
-import { AuthProvider } from "@/context/AuthContext";
 import { useAuth } from "@/hooks/useAuth";
 import AuthForm from "@/components/auth/AuthForm";
 import Dashboard from "@/components/dashboard/Dashboard";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AuthProvider } from "@/context/AuthContext";
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -29,10 +29,10 @@ function AppContent() {
 
 export default function Home() {
   return (
-    <AuthProvider>
-      <main className="min-h-screen bg-background">
+    <main className="min-h-screen bg-background">
+      <AuthProvider>
         <AppContent />
-      </main>
-    </AuthProvider>
+      </AuthProvider>
+    </main>
   );
 }

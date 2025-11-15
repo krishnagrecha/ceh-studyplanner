@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from "react";
 import type { User } from "firebase/auth";
 import { doc, onSnapshot, setDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Header from "./Header";
@@ -11,6 +10,7 @@ import ScheduleView from "./ScheduleView";
 import ProgressView from "./ProgressView";
 import { TOTAL_DAYS, TOTAL_CHAPTERS } from "@/lib/schedule-data";
 import { Skeleton } from "../ui/skeleton";
+import { useFirestore } from "@/firebase";
 
 interface DashboardProps {
   user: User;
@@ -24,9 +24,10 @@ export default function Dashboard({ user }: DashboardProps) {
   const [activeTab, setActiveTab] = useState("schedule");
   const [studyProgress, setStudyProgress] = useState<StudyProgress>({});
   const [loadingProgress, setLoadingProgress] = useState(true);
+  const db = useFirestore();
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !db) return;
 
     const docRef = doc(db, "userProgress", user.uid);
     const unsubscribe = onSnapshot(
@@ -48,10 +49,11 @@ export default function Dashboard({ user }: DashboardProps) {
     );
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, db]);
 
   const handleToggleComplete = useCallback(
     async (slotId: string) => {
+      if (!db) return;
       const newProgress = { ...studyProgress, [slotId]: !studyProgress[slotId] };
       // Optimistically update UI
       setStudyProgress(newProgress);
@@ -65,7 +67,7 @@ export default function Dashboard({ user }: DashboardProps) {
         setStudyProgress(studyProgress);
       }
     },
-    [studyProgress, user.uid]
+    [studyProgress, user.uid, db]
   );
   
   if (loadingProgress) {

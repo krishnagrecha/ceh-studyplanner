@@ -11,7 +11,7 @@ import {
   signInWithEmailAndPassword,
   AuthCredential,
 } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { useAuth as useFirebaseAuth } from "@/firebase";
 
 export interface AuthContextType {
   user: User | null;
@@ -31,34 +31,41 @@ interface AuthProviderProps {
 export const AuthProvider = ({ children }: AuthProviderProps) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const auth = useFirebaseAuth();
 
   useEffect(() => {
+    if (!auth) return;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [auth]);
 
   const signInWithGoogle = async () => {
+    if (!auth) return;
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
     } catch (error) {
       console.error("Error signing in with Google", error);
+      throw error;
     }
   };
 
   const signupWithEmail = (email: string, pass: string) => {
+    if (!auth) throw new Error("Auth not initialized");
     return createUserWithEmailAndPassword(auth, email, pass);
   }
 
   const loginWithEmail = (email: string, pass: string) => {
+    if (!auth) throw new Error("Auth not initialized");
     return signInWithEmailAndPassword(auth, email, pass);
   }
 
   const logout = async () => {
+    if (!auth) return;
     try {
       await signOut(auth);
     } catch (error) {
