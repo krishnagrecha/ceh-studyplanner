@@ -4,10 +4,6 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import {
-  initiateEmailSignIn,
-  initiateEmailSignUp,
-} from "@/firebase/non-blocking-login";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -31,9 +27,10 @@ import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck } from "lucide-react";
 import { useAuth } from "@/firebase";
 import {
-  GoogleAuthProvider,
-  signInWithPopup,
-} from "firebase/auth";
+  loginWithEmail,
+  signupWithEmail,
+  signInWithGoogle,
+} from "@/firebase/non-blocking-login";
 
 const authSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
@@ -64,31 +61,39 @@ export default function AuthForm() {
     setIsSubmitting(true);
     try {
       if (action === "login") {
-        initiateEmailSignIn(auth, data.email, data.password);
+        await loginWithEmail(auth, data.email, data.password);
       } else {
-        initiateEmailSignUp(auth, data.email, data.password);
+        await signupWithEmail(auth, data.email, data.password);
       }
-      // Non-blocking, UI will update via onAuthStateChanged
+      // UI will update via onAuthStateChanged
     } catch (error: any) {
-      console.error(error);
+      let title = "Authentication Error";
+      let description = "An unexpected error occurred.";
+
+      if (error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found') {
+        title = "Login Failed";
+        description = "The email or password you entered is incorrect.";
+      } else if (error.code === 'auth/email-already-in-use') {
+        title = "Sign Up Failed";
+        description = "An account with this email address already exists.";
+      } else if (error.code === 'auth/invalid-api-key') {
+        title = "Configuration Error";
+        description = "The Firebase API key is not valid. Please check your configuration.";
+      }
+      
       toast({
         variant: "destructive",
-        title: `Error ${action === "login" ? "logging in" : "signing up"}`,
-        description: error.message || "An unexpected error occurred.",
+        title: title,
+        description: description,
       });
     } finally {
-      // With non-blocking calls, we might not want to set submitting to false
-      // immediately, but for this simple form, it's okay.
-      // A more complex UI might show a persistent "Signing in..." state
-      // until the user object is available.
-      // setIsSubmitting(false);
+      setIsSubmitting(false);
     }
   };
 
-  const signInWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
+  const handleGoogleSignIn = async () => {
     try {
-      await signInWithPopup(auth, provider);
+      await signInWithGoogle(auth);
     } catch (error) {
       console.error("Error signing in with Google", error);
       toast({
@@ -245,7 +250,7 @@ export default function AuthForm() {
         <Button
           variant="outline"
           className="w-full"
-          onClick={() => signInWithGoogle()}
+          onClick={handleGoogleSignIn}
         >
           <GoogleIcon className="mr-2 h-4 w-4" />
           Google
